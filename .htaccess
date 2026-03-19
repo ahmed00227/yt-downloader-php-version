@@ -1,0 +1,103 @@
+# SonicSnap – Apache Configuration
+# Optimized for Hostinger shared hosting
+
+# ──────────────────────────────────────
+# HTTPS REDIRECT
+# ──────────────────────────────────────
+RewriteEngine On
+
+# Force static entrypoint first
+DirectoryIndex index.html index.php
+
+# If host forces /index.php, redirect to /index.html
+RewriteCond %{THE_REQUEST} \s/+index\.php[\s?] [NC]
+RewriteRule ^index\.php$ /index.html [R=302,L]
+RewriteCond %{HTTPS} off
+RewriteRule ^(.*)$ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+
+# ──────────────────────────────────────
+# WWW REDIRECT (pick one, comment the other)
+# ──────────────────────────────────────
+# Non-www → www:
+# RewriteCond %{HTTP_HOST} ^yourdomain\.com [NC]
+# RewriteRule ^(.*)$ https://www.yourdomain.com/$1 [L,R=301]
+
+# www → non-www:
+# RewriteCond %{HTTP_HOST} ^www\.yourdomain\.com [NC]
+# RewriteRule ^(.*)$ https://yourdomain.com/$1 [L,R=301]
+
+# ──────────────────────────────────────
+# SECURITY
+# ──────────────────────────────────────
+# Block direct access to PHP config
+<Files "config.php">
+    Order Allow,Deny
+    Deny from all
+</Files>
+
+# Prevent directory listing
+Options -Indexes
+
+# Block bad bots
+RewriteCond %{HTTP_USER_AGENT} (ahrefs|semrush|mj12bot|dotbot|blexbot) [NC,OR]
+RewriteCond %{HTTP_USER_AGENT} (scrapy|libwww-perl|python-requests) [NC]
+RewriteRule .* - [F,L]
+
+# Hotlink protection for thumbnails
+RewriteCond %{HTTP_REFERER} !^$
+RewriteCond %{HTTP_REFERER} !^https://(www\.)?rapidyt\.com [NC]
+RewriteRule \.(jpg|jpeg|png|gif|webp)$ - [F,L]
+
+# ──────────────────────────────────────
+# COMPRESSION (GZIP)
+# ──────────────────────────────────────
+<IfModule mod_deflate.c>
+    AddOutputFilterByType DEFLATE text/html text/plain text/xml
+    AddOutputFilterByType DEFLATE text/css text/javascript application/javascript
+    AddOutputFilterByType DEFLATE application/json application/xml
+    AddOutputFilterByType DEFLATE image/svg+xml font/woff font/woff2
+</IfModule>
+
+# ──────────────────────────────────────
+# BROWSER CACHING
+# ──────────────────────────────────────
+<IfModule mod_expires.c>
+    ExpiresActive On
+    ExpiresByType text/html                "access plus 1 hour"
+    ExpiresByType text/css                 "access plus 1 year"
+    ExpiresByType application/javascript   "access plus 1 hour"
+    ExpiresByType image/png                "access plus 1 year"
+    ExpiresByType image/jpeg               "access plus 1 year"
+    ExpiresByType image/webp               "access plus 1 year"
+    ExpiresByType image/svg+xml            "access plus 1 year"
+    ExpiresByType font/woff2               "access plus 1 year"
+    ExpiresByType font/woff                "access plus 1 year"
+    ExpiresByType application/json         "access plus 0 seconds"
+</IfModule>
+
+# ──────────────────────────────────────
+# SECURITY HEADERS
+# ──────────────────────────────────────
+<IfModule mod_headers.c>
+    Header set X-XSS-Protection "1; mode=block"
+    Header set X-Content-Type-Options "nosniff"
+    Header set X-Frame-Options "SAMEORIGIN"
+    Header set Referrer-Policy "strict-origin-when-cross-origin"
+    Header set Permissions-Policy "camera=(), microphone=(), geolocation=()"
+    # HSTS (only uncomment after you have HTTPS fully working)
+    # Header set Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+</IfModule>
+
+# ──────────────────────────────────────
+# CUSTOM ERROR PAGES
+# ──────────────────────────────────────
+ErrorDocument 404 /404.html
+ErrorDocument 500 /index.html
+
+# ──────────────────────────────────────
+# CLEAN URLS (optional – remove .html from links)
+# ──────────────────────────────────────
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteCond %{REQUEST_FILENAME}.html -f
+RewriteRule ^(.+)$ $1.html [L,QSA]

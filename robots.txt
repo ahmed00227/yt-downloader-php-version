@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+
+Disallow: /api.php
+Disallow: /config.php
+Disallow: /*.php$
+
+Sitemap: https://rapidyt.com/sitemap.xml
