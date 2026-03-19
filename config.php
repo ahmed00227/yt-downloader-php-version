@@ -62,11 +62,15 @@ function getConfig(): array {
     return [
         'proxy_secret' => $proxySecret,
         'allowed_origins' => ['https://rapidyt.com', 'https://www.rapidyt.com'],
-        'cache_ttl_seconds' => 7200,
+        'cache_ttl_seconds' => 21600,
         'cache_file' => $cacheDir . '/download_links.json',
         'rate_limit_per_minute' => 30,
         'health_check_file' => $cacheDir . '/provider_health.json',
         'health_check_ttl_seconds' => 300,
+        'cleanup_ttl_seconds' => 21600,
+        'cleanup_interval_seconds' => 300,
+        'cleanup_state_file' => $cacheDir . '/cleanup_state.json',
+        'download_index_file' => $downloadDir . '/index.json',
         'download_dir' => $downloadDir,
         'yt_dlp_bin' => getenv('YT_DLP_BIN') ?: 'yt-dlp',
         'ffmpeg_bin' => getenv('FFMPEG_BIN') ?: 'ffmpeg',
@@ -124,5 +128,88 @@ function rateLimit(string $action, array $config): void {
             'error' => 'Too many requests. Please wait a moment and try again.',
             'code' => 'RATE_LIMITED',
         ], 429);
+    }
+}
+
+function runStorageCleanupIfDue(array $config): void {
+    $stateFile = $config['cleanup_state_file'];
+    $interval = (int) $config['cleanup_interval_seconds'];
+    $lastRun = 0;
+    if (is_file($stateFile)) {
+        $raw = @file_get_contents($stateFile);
+        $decoded = $raw ? json_decode($raw, true) : null;
+        if (is_array($decoded) && isset($decoded['lastRun'])) {
+            $lastRun = (int) $decoded['lastRun'];
+        }
+    }
+    if ((time() - $lastRun) < $interval) {
+        return;
+    }
+    cleanupOldDownloadsAndCaches($config);
+    @file_put_contents($stateFile, json_encode(['lastRun' => time()]));
+}
+
+function cleanupOldDownloadsAndCaches(array $config): void {
+    $ttl = (int) $config['cleanup_ttl_seconds'];
+    $cutoff = time() - $ttl;
+
+    // 1) Remove old downloaded files.
+    $downloadDir = $config['download_dir'];
+    $paths = glob($downloadDir . '/*');
+    if (is_array($paths)) {
+        foreach ($paths as $path) {
+            if (!is_file($path)) {
+                continue;
+            }
+            if (basename($path) === 'index.json') {
+                continue;
+            }
+            if (@filemtime($path) !== false && filemtime($path) < $cutoff) {
+                @unlink($path);
+            }
+        }
+    }
+
+    // 2) Clean token -> file index and delete expired/missing entries.
+    $indexFile = $config['download_index_file'];
+    $raw = is_file($indexFile) ? @file_get_contents($indexFile) : '';
+    $index = $raw ? json_decode($raw, true) : [];
+    if (is_array($index)) {
+        $updated = [];
+        foreach ($index as $token => $entry) {
+            $expiresAt = (int) ($entry['expiresAt'] ?? 0);
+            $path = (string) ($entry['path'] ?? '');
+            $isExpired = ($expiresAt > 0 && $expiresAt < time());
+            $isMissing = ($path === '' || !is_file($path));
+            if ($isExpired || $isMissing) {
+                if (!$isMissing && $path !== '') {
+                    @unlink($path);
+                }
+                continue;
+            }
+            $updated[$token] = $entry;
+        }
+        @file_put_contents($indexFile, json_encode($updated));
+    }
+
+    // 3) Clean URL cache entries older than 12h.
+    $cacheFile = $config['cache_file'];
+    $cacheRaw = is_file($cacheFile) ? @file_get_contents($cacheFile) : '';
+    $cache = $cacheRaw ? json_decode($cacheRaw, true) : [];
+    if (is_array($cache)) {
+        $updated = [];
+        foreach ($cache as $key => $entry) {
+            $expiresAt = (int) ($entry['expiresAt'] ?? 0);
+            if ($expiresAt >= $cutoff) {
+                $updated[$key] = $entry;
+            }
+        }
+        @file_put_contents($cacheFile, json_encode($updated));
+    }
+
+    // 4) Drop stale health-check snapshot older than 12h.
+    $healthFile = $config['health_check_file'];
+    if (is_file($healthFile) && @filemtime($healthFile) !== false && filemtime($healthFile) < $cutoff) {
+        @unlink($healthFile);
     }
 }

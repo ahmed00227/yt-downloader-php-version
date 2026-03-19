@@ -18,6 +18,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'OPTIONS') {
 
 $action = trim($_GET['action'] ?? '');
 rateLimit($action, $config);
+runStorageCleanupIfDue($config);
 
 match ($action) {
     'ping' => jsonOut(['ok' => true, 'php' => PHP_VERSION]),

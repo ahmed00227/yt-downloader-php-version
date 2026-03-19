@@ -62,7 +62,7 @@ function requestYtDlp(string $videoId, string $format, string $quality, array $c
     $meta[$token] = [
         'path' => $file,
         'name' => 'rapidyt-' . $videoId . '.' . pathinfo($file, PATHINFO_EXTENSION),
-        'expiresAt' => time() + 7200,
+        'expiresAt' => time() + (int) ($config['cleanup_ttl_seconds'] ?? 43200),
     ];
     @file_put_contents($metaFile, json_encode($meta));
     return ['localToken' => $token, 'provider' => 'ytdlp'];
